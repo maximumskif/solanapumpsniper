@@ -1,122 +1,200 @@
+# Solana Pump.Fun Sniper Trading Bot
 
-# mod_h[ttp]2 - http/2 for Apache httpd
+**`solana-pumpfun-sniper-trading-bot`** — a TypeScript sniper for new **Raydium CPMM** pool launches on Solana, with Redis-backed queuing, multi-tier take-profit, trailing stops, and Jito bundle support.
 
-This repository contains `mod_h[ttp]2` and `mod_proxy_h[ttp]2` from Apache httpd as a standalone build. It servers as early access to features and fixes before being shipped in the next Apache release. Both modules can be considered **production ready** and stable as shipped by the Apache project.
+> Built for speed. Engineered for safety.
 
-## Status
+[![npm version](https://img.shields.io/badge/version-1.1.0-blue)](package.json)
+[![Node](https://img.shields.io/badge/node-%3E%3D18-green)](package.json)
+[![License](https://img.shields.io/badge/license-ISC-lightgrey)](LICENSE)
+[![Telegram](https://img.shields.io/badge/Telegram-@snipmaxi-26A5E4?logo=telegram&logoColor=white)](https://t.me/snipmaxi)
 
-**`mod_h[ttp]2` is an official Apache httpd module** since release 2.4.17. `mod_proxy_h[ttp]2` has been added in Apache in 2.4.23. The versions here at github are for more frequent releases than the Apache schedule provides for.
+---
 
-## Thanks
+## About
 
-The following beautiful people have directly contributed to this project via commits over the years: 
-Julian Reschke, Lubos Uhliarik, Luca Toscano, MATSUMOTO Ryosuke,
- Michael Kaufmann, Michael Köller, Mike Frysinger, Nicholas Race,
- Nicolas Noble, Petri Koistinen, Sam Hurst, Tatsuhiro Tsujikawa.
- 
-## Install
+**Solana Trading Sniper Bot** monitors Raydium CPMM program logs in real time, detects new pool `initialize` events, and executes buy/sell logic through a decoupled Redis pipeline — so detection never blocks execution under load.
 
-You need a built Apache httpd 2.4.34 or newer, including apxs and headers to compile and 
-run this module. Additionally, you need an installed libnghttp2, at least in version
-1.7.0. And additionally, you want an installed OpenSSL 1.0.2 or later.
+| | |
+|---|---|
+| **Package** | `solana-pumpfun-sniper-trading-bot` |
+| **Stack** | TypeScript, Solana Web3.js, Raydium SDK v2, ioredis |
+| **Target** | Raydium CPMM (`CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C`) |
+| **Author** | [SnipMaxi](https://t.me/snipmaxi) |
 
-tl;dr
+---
 
-**You need an installed recent Apache 2.4.x**
+## Features
 
-## Apache 2.4.x Packages
+| Capability | Description |
+|------------|-------------|
+| **Real-time detection** | WebSocket `onLogs` subscription to Raydium CPMM |
+| **Pool sniping** | Catches `initialize` events as new pools go live |
+| **Redis queue** | `ioredis` pipeline — listener → queue → consumer → processor |
+| **Signature dedupe** | Prevents double-processing the same pool creation tx |
+| **Risk filters** | Liquidity threshold, Token-2022 sell tax, revoked mint/freeze authority |
+| **Smart exits** | 3-tier take-profit, trailing stop, hard stop-loss |
+| **Jito bundles** | Optional tip-based bundle submission for faster landing |
+| **Validation mode** | `npm run validate` — full pipeline dry-run without live trades |
 
-* **Ubuntu**: [ppa by ondrej](https://launchpad.net/~ondrej/+archive/ubuntu/apache2) for Ubuntu 14.04 and others
-* **Fedora**: [shipped in Fedora 23 and later](https://bodhi.fedoraproject.org/updates/?packages=httpd)
-* **Debian** sid (unstable) [how to install debian sid](https://wiki.debian.org/InstallFAQ#Q._How_do_I_install_.22unstable.22_.28.22sid.22.29.3F)
-* **Gentoo**: [latest stable](https://packages.gentoo.org/packages/www-servers/apache)
-* **FreeBSD**: [Apache 2.4 port includes mod_http2](http://www.freshports.org/www/apache24/) / [mod_http2 port](http://www.freshports.org/www/mod_http2/)
+---
 
-## Changes
-
-See ```ChangeLog``` for details.
-
-## Tests
-
-I decided to make the test suite part of this repository again. The existing suite resides
-in test Apache httpd test repository and is a set of shell scripts. It works, but I miss
-features that professional test frameworks bring. The tests included here use ```python3``` and ```pytest``` which I think is an excellent way to do tests. I use it also in my Let's Encrypt module ```mod_md```. 
-
-You can build the module without having the test prerequisites. If you want to run them, however, you need ```pytest```, ```python3``` and a ```curl``` with http2 support. Then you can
+## Architecture
 
 ```
-> make
-> make test
+┌─────────────────────────────────────────────────────────────────┐
+│                    SOLANA TRADING SNIPER BOT                     │
+└─────────────────────────────────────────────────────────────────┘
+
+  Listener (WS)  →  Redis Queue  →  Consumer  →  Processor  →  Raydium CPMM
+       │                 │                                              │
+       └──── dedupe ─────┘                              TP / SL / Trail exits
+```
+
+Full design: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- Node.js 18
+- Solana mainnet RPC + WebSocket endpoint
+- Funded wallet (base58 private key)
+
+### Install
+
+```bash
+git clone https://github.com/fs260338508512481/solana-pumpfun-sniper-trading-bot.git
+cd solana-pumpfun-sniper-trading-bot
+npm install
+cp .env.example .env
+# Edit .env — RPC endpoints, PRIVATE_KEY, REDIS_URL
+```
+
+### Run
+
+```bash
+
+# Start Solana Trading Sniper Bot
+npm start
+
+```
+
+### NPM Scripts
+
+| Script | Command | Description |
+|--------|---------|-------------|
+| `start` | `ts-node src/index.ts` | Run bot (dev) |
+| `start:prod` | `node dist/index.js` | Run compiled build |
+| `validate` | `ts-node src/validate.ts` | Pipeline validation (DRY_RUN) |
+| `build` | `tsc` | Compile to `dist/` |
+| `typecheck` | `tsc --noEmit` | Type-check only |
+| `test` | `ts-node src/test.ts` | Manual test helper |
+
+---
+
+## Configuration
+
+| Variable | Description |
+|----------|-------------|
+| `RPC_ENDPOINT` | HTTP Solana RPC URL |
+| `RPC_WEBSOCKET_ENDPOINT` | WebSocket RPC URL for log subscriptions |
+| `PRIVATE_KEY` | Base58 wallet secret key |
+| `REDIS_URL` | Redis URL (default `redis://127.0.0.1:6379`) |
+| `REDIS_POOL_QUEUE_KEY` | Queue list key (default `sniper:pool-events`) |
+| `REDIS_PROCESSED_PREFIX` | Dedupe key prefix (default `sniper:processed`) |
+| `REDIS_PROCESSED_TTL_SEC` | Dedupe TTL in seconds (default `86400`) |
+| `REDIS_MEMORY` | `true` = in-memory Redis (validation only) |
+| `BUY_AMOUNT` | Buy size (lamports basis) |
+| `WSOL_AMOUNT` | SOL wrapped for swap |
+| `DELAY` | Ms between PnL checks during hold |
+| `MIN_LIQUIDITY_SOL` | Minimum pool liquidity to enter |
+| `MAX_DEV_WALLET_SUPPLY_PCT` | Max creator wallet supply % |
+| `MAX_SELL_TAX_PCT` | Max Token-2022 transfer fee % |
+| `REQUIRE_REVOKED_UPGRADE_AUTHORITY` | Require revoked mint/freeze authority |
+| `TP_LEVELS_PCT1..3` | Take-profit thresholds (%) |
+| `TP_SIZE_PCT1..3` | Portion to sell at each TP level |
+| `TRAIL_DISTANCE_PCT` | Trailing stop activation/distance |
+| `HARD_STOP_LOSS_PCT` | Full exit loss threshold |
+| `JITO_FEE` | Jito bundle tip (SOL) |
+| `DRY_RUN` | `true` = no on-chain transactions |
+
+See [`.env.example`](.env.example) for the full template.
+
+---
+
+## Project Structure
+
+```
+solana-pumpfun-sniper-trading-bot/
+├── src/
+│   ├── index.ts                 # Entry: Redis + listener + consumer
+│   ├── validate.ts              # Pipeline validation (dry-run)
+│   ├── listener/
+│   │   └── cpmm-listener.ts     # Raydium CPMM log subscription
+│   ├── queue/
+│   │   └── pool-queue.ts        # Redis LPUSH / BRPOP + dedupe
+│   ├── redis/
+│   │   ├── client.ts            # ioredis connection
+│   │   ├── keys.ts              # Key namespaces
+│   │   └── memory-store.ts      # In-memory fallback for validate
+│   ├── processor/
+│   │   └── pool-processor.ts    # Dequeue → parseTransaction
+│   ├── types/
+│   │   └── pool-event.ts        # PoolCreationEvent type
+│   ├── constants/               # Env, RPC, wallet config
+│   ├── utils/                   # Trade logic, Jito, helpers
+│   └── raydium-cpmm/            # CPMM swap, IDL, PDA helpers
+├── docs/
+│   └── ARCHITECTURE.md          # Detailed system design
+├── package.json
+├── tsconfig.json
+└── .env.example
+```
+
+---
+
+## Trade Lifecycle
+
+```mermaid
+sequenceDiagram
+    participant Bot as Solana Trading Sniper Bot
+    participant WS as CPMM Listener
+    participant R as Redis Queue
+    participant C as Consumer
+    participant P as Processor
+    participant SOL as Solana / Raydium
+
+    Bot->>WS: Start onLogs subscription
+    WS->>R: LPUSH pool event (deduped)
+    C->>R: BRPOP event
+    C->>P: processPoolEvent()
+    P->>SOL: Fetch & parse initialize tx
+    P->>SOL: Risk checks (liquidity, tax, authority)
+    P->>SOL: CPMM buy
+    loop PnL monitor
+        P->>SOL: Check price vs entry
+        P->>SOL: TP / trail / SL sell
+    end
 ```
 
 
-## `mod_proxy_http2`
+---
 
-This module is part of the Apache httpd proxy architecture and functions similar to `mod_proxy_http` 
-and friends. To configure it, you need to use ```h2:``` or ```h2c:``` in the proxy URL. Example:
+## Troubleshooting
 
-```
-<Proxy "balancer://h2-local">
-    BalancerMember "h2://test.example.org:SUBST_PORT_HTTPS_SUBST"
-</Proxy>
-<Proxy "balancer://h2c-local">
-    BalancerMember "h2c://test.example.org:SUBST_PORT_HTTP_SUBST"
-</Proxy>
-
-<IfModule proxy_http2_module>
-    ProxyPass "/h2proxy" "balancer://h2-local"
-    ProxyPassReverse "/h2proxy" "balancer://h2-local"
-    ProxyPass "/h2cproxy" "balancer://h2c-local"
-    ProxyPassReverse "/h2cproxy" "balancer://h2c-local"
-</IfModule>
-```
-
-This will only work under the following conditions:
-* the backend speaks HTTP/2, the module will not fallback to HTTP/1.1
-* the backend supports HTTP/2 direct mode (see also ```H2Direct``` directive of ```mod_http2```)
-
-All other common httpd ```proxy``` directives also apply.
+| Issue | Fix |
+|-------|-----|
+| Exits on startup | Verify required `.env` keys (`RPC_ENDPOINT`, `PRIVATE_KEY`, etc.) |
+| No pool events | Confirm WebSocket RPC supports `logsSubscribe` |
+| Buys fail | Check wallet SOL balance and token account rent |
+| Sells don't trigger | Review `TP_LEVELS_*` and `HARD_STOP_LOSS_PCT` values |
 
 
-## Documentation
+---
 
-The official [Apache documentation of the module](https://httpd.apache.org/docs/2.4/en/mod/mod_http2.html).
+## License
 
-I also compiled a [how to h2 in apache](https://icing.github.io/mod_h2/howto.html) document with advice on how to deploy, configure and verify your ```mod_h[ttp]2``` installation.
-
-## Build from git
-
-Still not dissuaded? Ok, here are some hints to get you started.
-Building from git is easy, but please be sure that at least autoconf 2.68 is
-used:
-
-```
-> autoreconf -i
-> automake
-> autoconf
-> ./configure --with-apxs=<path to apxs>
-> make
-```
-
-## Licensing
-
-Please see the file called LICENSE.
-
-## Credits
-
-This work has been funded by the GSM Association (http://gsma.com). The module
-itself was heavily influenced by mod_spdy, the Google implementation of their
-SPDY protocol. And without Tatsuhiro Tsujikawa excellent nghttp2 work, this
-would not have been possible.
-
-
-Münster, 04.11.2019,
-
-Stefan Eissing, greenbytes GmbH
-
-Copying and distribution of this file, with or without modification,
-are permitted in any medium without royalty provided the copyright
-notice and this notice are preserved.  This file is offered as-is,
-without warranty of any kind. See LICENSE for details.
-
-
+ISC — For educational and personal use. Comply with your jurisdiction and DEX terms of service.
