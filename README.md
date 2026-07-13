@@ -7,7 +7,6 @@
 [![npm version](https://img.shields.io/badge/version-1.1.0-blue)](package.json)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-green)](package.json)
 [![License](https://img.shields.io/badge/license-ISC-lightgrey)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-@snipmaxi-26A5E4?logo=telegram&logoColor=white)](https://t.me/snipmaxi)
 
 ---
 
@@ -20,7 +19,6 @@
 | **Package** | `solana-pumpfun-sniper-trading-bot` |
 | **Stack** | TypeScript, Solana Web3.js, Raydium SDK v2, ioredis |
 | **Target** | Raydium CPMM (`CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C`) |
-| **Author** | [SnipMaxi](https://t.me/snipmaxi) |
 
 ---
 
@@ -66,7 +64,7 @@ Full design: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**
 ### Install
 
 ```bash
-git clone https://github.com/fs260338508512481/solana-pumpfun-sniper-trading-bot.git
+git clone https://github.com/fs260338508512481/solana-pumpfun-sniper-trading-bot
 cd solana-pumpfun-sniper-trading-bot
 npm install
 cp .env.example .env
