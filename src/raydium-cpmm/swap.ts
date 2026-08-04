@@ -154,16 +154,22 @@ export const raydium_cpmm_buy = async (
         );
     }
 
-    const ix = await swapBaseOutput(
+    // swapBaseInput internally swaps which side is "sold" vs "received" relative to its own
+    // inputToken/outputToken params (see raydium-cpmm/index.ts) — this call mirrors the same
+    // convention raydium_cpmm_sell uses, just with sold/received reversed for a buy.
+    // amount_in here is the WSOL lamports being spent (exact-in), not a token output count —
+    // using swap_base_output's amount_out field for that used to size the "buy" in the sniped
+    // token's raw units instead of SOL, making BUY_AMOUNT not actually control spend.
+    const ix = await swapBaseInput(
         keypair,
         poolAddress,
         new PublicKey(ammConfig),
-        inputMint,
-        inputTokenProgramId, // Use the correct input token program ID
-        outputMint,
-        outputTokenProgramId, // Use the correct output token program ID
-        swapAmount,
-        outputTokenAccount // Make sure this is included in swapBaseInput
+        outputMint, // received: the sniped token
+        outputTokenProgramId,
+        inputMint, // sold: WSOL
+        inputTokenProgramId,
+        swapAmount, // WSOL lamports to spend
+        inputTokenAccount // WSOL ATA (debited)
     );
 
     instructions.push(ix);

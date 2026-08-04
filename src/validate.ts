@@ -10,8 +10,13 @@ process.env.RPC_ENDPOINT = process.env.RPC_ENDPOINT ?? "https://api.mainnet-beta
 process.env.RPC_WEBSOCKET_ENDPOINT =
   process.env.RPC_WEBSOCKET_ENDPOINT ?? "wss://api.mainnet-beta.solana.com";
 if (!process.env.PRIVATE_KEY) {
+  // constants.ts requires a valid base58 key to load at all (buyerKp is built at module scope).
+  // Validation never signs or sends anything, so a throwaway keypair is fine here.
+  const { Keypair } = require("@solana/web3.js");
+  const { bs58 } = require("@coral-xyz/anchor/dist/cjs/utils/bytes");
+  process.env.PRIVATE_KEY = bs58.encode(Keypair.generate().secretKey);
   console.warn(
-    "PRIVATE_KEY is not set. Please provide a valid private key in your .env file before running live trading.",
+    "PRIVATE_KEY is not set — using a throwaway keypair for validation only. Provide a real one before live trading.",
   );
 }
 process.env.BUY_AMOUNT = process.env.BUY_AMOUNT ?? "0.00001";

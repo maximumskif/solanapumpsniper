@@ -4,7 +4,6 @@ import { LAMPORTS_PER_SOL, ParsedInstruction, ParsedTransactionWithMeta, Partial
 import { getAccount, getAssociatedTokenAddress, getMint, getTransferFeeConfig, NATIVE_MINT, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { getPoolInfo, getTokenPriceInSol } from '../raydium-cpmm';
 import { getBuyTx, getTokenBalance, getTokenProgramIdFromMint, raydium_cpmm_buy, raydium_cpmm_sell } from '../raydium-cpmm/swap';
-import { Metaplex } from '@metaplex-foundation/js';
 import {
     BUY_AMOUNT,
     buyerKp,
@@ -221,25 +220,11 @@ export const parseTransaction = async (tx: string) => {
                 await sleep(openTimeInterval + 1500)
             }
 
-            // if (isSplToken) {
-            //     console.log("dev wallet check in spl token")
-            //     checkDevWallet = await checkDevbuy(
-            //         new PublicKey(creator),
-            //         new PublicKey(baseToken),
-            //         Number(baseTokenAmount),
-            //         TOKEN_PROGRAM_ID
-            //     )
-            // }
-            // else {
-            //     console.log("dev wallet check in token 2022")
-            //     checkDevWallet = await checkDevbuy(
-            //         new PublicKey(creator),
-            //         new PublicKey(baseToken),
-            //         Number(baseTokenAmount),
-            //         TOKEN_2022_PROGRAM_ID
-            //     )
-
-            // }
+            checkDevWallet = await checkDevbuy(
+                new PublicKey(creator),
+                new PublicKey(baseToken),
+                isSplToken ? TOKEN_PROGRAM_ID : TOKEN_2022_PROGRAM_ID
+            )
 
             if (!checkDevWallet) {
                 console.log(" ==== dev wallet amount incorrect ==== ")
@@ -274,7 +259,7 @@ export const parseTransaction = async (tx: string) => {
             let isPct0 = false
             let isPct1 = false
             let isPct = false
-            let trailPct = false
+            let peakProfitPct = 0
             if (buyTxq) {
                 // console.log("buy transaction =>:", buyTxq)
                 isSniper = false
@@ -288,32 +273,52 @@ export const parseTransaction = async (tx: string) => {
                     const profit_pct = (pnl - 1) * 100
                     console.log(" ...Check profit_pct =>", profit_pct)
 
-                    if (profit_pct >= TRAIL_DISTANCE_PCT) {
-                        trailPct = true
+                    if (profit_pct > peakProfitPct) {
+                        peakProfitPct = profit_pct
                     }
-                    if (trailPct && profit_pct < TRAIL_DISTANCE_PCT) {
-                        console.log(" reached limit percent again in price ")
+
+                    if (Number(profit_pct) < Number(HARD_STOP_LOSS_PCT)) {
+                        console.log("reached HARD_STOP_LOSS_PCT % in price, all sell")
                         let sellAmount = await getTokenBalance(buyerKp.publicKey.toBase58(), baseToken)
                         const sellResult = await raydium_cpmm_sell(buyerKp, new PublicKey(poolId), quoteToken, baseToken, ammConfig, sellAmount);
                         if (sellResult) {
-                            console.log(`sell => https://solscan.io/tx/${sellResult.transaction}`)
+                            console.log(`HARD_STOP_LOSS_PCT sell => https://solscan.io/tx/${sellResult.transaction}`)
                             isPct = true
                             isSniper = true
                         }
+                        await sleep(DELAY)
+                        continue
                     }
 
+                    // Real trailing stop: arms once peak reaches TRAIL_DISTANCE_PCT, then
+                    // exits if price pulls back that same distance from the peak (not from zero).
+                    if (peakProfitPct >= TRAIL_DISTANCE_PCT && profit_pct <= peakProfitPct - TRAIL_DISTANCE_PCT) {
+                        console.log(`trailing stop: peak ${peakProfitPct.toFixed(2)}%, now ${profit_pct.toFixed(2)}%`)
+                        let sellAmount = await getTokenBalance(buyerKp.publicKey.toBase58(), baseToken)
+                        const sellResult = await raydium_cpmm_sell(buyerKp, new PublicKey(poolId), quoteToken, baseToken, ammConfig, sellAmount);
+                        if (sellResult) {
+                            console.log(`trailing stop sell => https://solscan.io/tx/${sellResult.transaction}`)
+                            isPct = true
+                            isSniper = true
+                        }
+                        await sleep(DELAY)
+                        continue
+                    }
 
-                    if (profit_pct <= Number(TP_LEVELS_PCT2) && profit_pct >= Number(TP_LEVELS_PCT1) && !isPct0) {
+                    // Threshold-crossed (not range-bound) so a fast price jump can't skip a tier.
+                    if (profit_pct >= Number(TP_LEVELS_PCT1) && !isPct0) {
                         console.log(`reached ${TP_LEVELS_PCT1} % in price`)
-                        const sellResult = await raydium_cpmm_sell(buyerKp, new PublicKey(poolId), quoteToken, baseToken, ammConfig, BUY_AMOUNT * LAMPORTS_PER_SOL, Number(TP_SIZE_PCT1) * 100);
+                        const sellAmount = await getTokenBalance(buyerKp.publicKey.toBase58(), baseToken)
+                        const sellResult = await raydium_cpmm_sell(buyerKp, new PublicKey(poolId), quoteToken, baseToken, ammConfig, sellAmount, Number(TP_SIZE_PCT1) * 100);
                         if (sellResult) {
                             console.log(`sell => https://solscan.io/tx/${sellResult.transaction}`)
                             isPct0 = true
                         }
                     }
-                    if (profit_pct <= Number(TP_LEVELS_PCT3) && profit_pct >= Number(TP_LEVELS_PCT2) && !isPct1) {
+                    if (profit_pct >= Number(TP_LEVELS_PCT2) && !isPct1) {
                         console.log(`reached ${TP_LEVELS_PCT2} % in price`)
-                        const sellResult = await raydium_cpmm_sell(buyerKp, new PublicKey(poolId), quoteToken, baseToken, ammConfig, BUY_AMOUNT * LAMPORTS_PER_SOL, Number(TP_SIZE_PCT2) * 100);
+                        const sellAmount = await getTokenBalance(buyerKp.publicKey.toBase58(), baseToken)
+                        const sellResult = await raydium_cpmm_sell(buyerKp, new PublicKey(poolId), quoteToken, baseToken, ammConfig, sellAmount, Number(TP_SIZE_PCT2) * 100);
                         if (sellResult) {
                             console.log(`sell => https://solscan.io/tx/${sellResult.transaction}`)
                             isPct1 = true
@@ -330,17 +335,6 @@ export const parseTransaction = async (tx: string) => {
                         }
                     }
 
-
-                    if (Number(profit_pct) < Number(HARD_STOP_LOSS_PCT)) {
-                        console.log("reached HARD_STOP_LOSS_PCT % in price, all sell")
-                        let sellAmount = await getTokenBalance(buyerKp.publicKey.toBase58(), baseToken)
-                        const sellResult = await raydium_cpmm_sell(buyerKp, new PublicKey(poolId), quoteToken, baseToken, ammConfig, sellAmount);
-                        if (sellResult) {
-                            console.log(`HARD_STOP_LOSS_PCT sell => https://solscan.io/tx/${sellResult.transaction}`)
-                            isPct = true
-                            isSniper = true
-                        }
-                    }
                     await sleep(DELAY)
                 }
                 if (limitNum == limitCount) {
@@ -364,29 +358,30 @@ export const parseTransaction = async (tx: string) => {
 const checkDevbuy = async (
     creator: PublicKey,
     token: PublicKey,
-    totalAmount: number,
     programId: PublicKey
 ) => {
     try {
-        // Get the mint info to know decimals and total supply
         const mintInfo = await getMint(solanaConnection, token, undefined, programId);
-        const decimals = mintInfo.decimals;
+        const totalSupply = Number(mintInfo.supply) / Math.pow(10, mintInfo.decimals);
+        if (totalSupply <= 0) return true;
 
-        // Get the creator's associated token account
-        const ata = await getAssociatedTokenAddress(token, creator, false, programId);
-        const accountInfo = await getAccount(solanaConnection, ata, undefined, programId);
-        const creatorRawAmount = Number(accountInfo.amount);
+        let creatorRawAmount = 0;
+        try {
+            const ata = await getAssociatedTokenAddress(token, creator, false, programId);
+            const accountInfo = await getAccount(solanaConnection, ata, undefined, programId);
+            creatorRawAmount = Number(accountInfo.amount);
+        } catch {
+            // No ATA / zero balance for the creator is a pass, not a failure.
+            creatorRawAmount = 0;
+        }
 
-        // Convert raw amounts to human-readable form
-        const creatorAmount = creatorRawAmount / Math.pow(10, decimals);
-        const percent = (creatorAmount / totalAmount) * 100;
+        const creatorAmount = creatorRawAmount / Math.pow(10, mintInfo.decimals);
+        const percent = (creatorAmount / totalSupply) * 100;
 
-        // Check if it's exactly %
         if (percent < MAX_DEV_WALLET_SUPPLY_PCT) {
-            console.log("Creator owns exactly % of the total supply.");
             return true;
         } else {
-            console.log(`❌ Creator owns ${percent.toFixed(2)}%, not %.`);
+            console.log(`❌ Creator wallet holds ${percent.toFixed(2)}% of supply (max ${MAX_DEV_WALLET_SUPPLY_PCT}%).`);
             return false;
         }
     } catch (error) {
@@ -394,19 +389,6 @@ const checkDevbuy = async (
         return false;
     }
 };
-
-export async function getTokenMetaData(mintAddress: PublicKey): Promise<any> {
-
-    const metaplex = new Metaplex(solanaConnection);
-    try {
-        const nft = await metaplex.nfts().findByMint({ mintAddress });
-        return nft
-    } catch (error) {
-        console.error('❌ Error fetching token symbol:', error);
-        return null;
-    }
-
-}
 
 export async function getFeeConfig(mint: PublicKey) {
     try {

@@ -16,7 +16,10 @@ function retrievePrivateKey(): string {
         console.error("PRIVATE_KEY is not set. Please provide a valid private key in your .env file.");
         process.exit(1);
     }
-    validator.verifyConfig(privateKey);
+    if (!validator.isBase58(privateKey)) {
+        console.error("PRIVATE_KEY is not valid base58. Check your .env file.");
+        process.exit(1);
+    }
     return privateKey;
 }
 
