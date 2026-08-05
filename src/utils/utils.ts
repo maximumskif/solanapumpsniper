@@ -178,6 +178,10 @@ export const parseTransaction = async (tx: string) => {
         console.log("Quote Token Amount: ", quoteTokenAmount);
         console.log("poolId: ", poolId);
 
+        if (quoteToken !== NATIVE_MINT.toBase58()) {
+            console.log("skip: quote side is not WSOL — wallet only funds buys in SOL, and MIN_LIQUIDITY_SOL is not comparable to a non-SOL quote amount")
+            return
+        }
 
         let addLiquidity = quoteTokenAmount
 

@@ -26,6 +26,7 @@ export function startCpmmListener(): void {
   subscriptionId = solanaConnection.onLogs(
     new PublicKey(RAYDIUM_CPMM_PROGRAM_ID),
     (logs) => {
+      if (logs.err) return; // reverted transaction — the pool was never actually created
       if (!hasInitializeInstruction(logs.logs)) return;
 
       const timestamp = new Date().toISOString();
