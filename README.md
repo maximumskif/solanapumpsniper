@@ -112,6 +112,7 @@ npm start
 | `MAX_DEV_WALLET_SUPPLY_PCT` | Max creator wallet supply % |
 | `MAX_SELL_TAX_PCT` | Max Token-2022 transfer fee % |
 | `REQUIRE_REVOKED_UPGRADE_AUTHORITY` | Require revoked mint/freeze authority |
+| `SLIPPAGE_PCT` | Max acceptable price movement between quote and fill (default 5%); enforced on-chain as `minimum_amount_out` |
 | `TP_LEVELS_PCT1..3` | Take-profit thresholds (%) |
 | `TP_SIZE_PCT1..3` | Portion to sell at each TP level |
 | `TRAIL_DISTANCE_PCT` | Trailing stop activation/distance |

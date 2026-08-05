@@ -385,6 +385,40 @@ export const getPoolInfo = async (poolAddress: PublicKey) => {
   }
 };
 
+/**
+ * Estimated raw-unit output for an exact-in swap, from the pool's current on-chain reserves.
+ * Uses the constant-product formula with an approximate 0.25% fee (Raydium CPMM's typical
+ * trade fee) rather than fetching the exact AmmConfig fee — the caller's slippage tolerance
+ * absorbs that small approximation, and this avoids an extra RPC round-trip per swap.
+ */
+export const quoteSwapOutput = async (
+  poolAddress: PublicKey,
+  inputMint: PublicKey,
+  amountIn: number
+): Promise<bigint | null> => {
+  try {
+    const poolStateAccount = await solanaConnection.getAccountInfo(poolAddress);
+    if (!poolStateAccount) return null;
+    const poolState = parsePoolState(poolStateAccount.data);
+
+    const inputIsToken0 = poolState.token0Mint.equals(inputMint);
+    const [reserveInBal, reserveOutBal] = await Promise.all([
+      solanaConnection.getTokenAccountBalance(inputIsToken0 ? poolState.token0Vault : poolState.token1Vault),
+      solanaConnection.getTokenAccountBalance(inputIsToken0 ? poolState.token1Vault : poolState.token0Vault),
+    ]);
+    const reserveIn = BigInt(reserveInBal.value.amount);
+    const reserveOut = BigInt(reserveOutBal.value.amount);
+    if (reserveIn === 0n || reserveOut === 0n) return null;
+
+    const TRADE_FEE_BPS = 25n; // ~0.25%, Raydium CPMM's typical default
+    const amountInWithFee = (BigInt(Math.floor(amountIn)) * (10000n - TRADE_FEE_BPS)) / 10000n;
+    return (reserveOut * amountInWithFee) / (reserveIn + amountInWithFee);
+  } catch (error) {
+    console.error("Error quoting swap output:", error);
+    return null;
+  }
+};
+
 export const swapBaseOutput = async (
   owner: Keypair,
   poolAddress: PublicKey,
@@ -472,7 +506,8 @@ export const swapBaseInput = async (
   outputToken: PublicKey,
   outputTokenProgram: PublicKey,
   amount_in: number,
-  outputTokenAccount: PublicKey
+  outputTokenAccount: PublicKey,
+  minimumAmountOut: number | bigint = 0
 ) => {
   // Get pool state to read actual vault addresses
   const poolStateAccount = await solanaConnection.getAccountInfo(poolAddress);
@@ -524,7 +559,7 @@ export const swapBaseInput = async (
   const [authority] = await getAuthAddress(program.programId);
 
   const ix = await program.methods
-    .swapBaseInput(new BN(amount_in), new BN(0))
+    .swapBaseInput(new BN(amount_in), new BN(minimumAmountOut.toString()))
     .accountsPartial({
       payer: owner.publicKey,
       authority: authority as PublicKey,

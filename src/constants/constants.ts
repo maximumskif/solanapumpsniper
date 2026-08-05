@@ -47,6 +47,8 @@ export const WSOL_AMOUNT = Number(process.env.WSOL_AMOUNT) || 0
 export const MAX_SELL_TAX_PCT = Number(retrieveEnvVariable('MAX_SELL_TAX_PCT'));
 export const MAX_DEV_WALLET_SUPPLY_PCT = Number(retrieveEnvVariable('MAX_DEV_WALLET_SUPPLY_PCT'));
 
+export const SLIPPAGE_PCT = Number(process.env.SLIPPAGE_PCT ?? '5');
+
 export const REQUIRE_REVOKED_UPGRADE_AUTHORITY = retrieveEnvVariable('REQUIRE_REVOKED_UPGRADE_AUTHORITY');
 
 export const solanaConnection = new Connection(RPC_ENDPOINT, {

@@ -1,7 +1,7 @@
 import { Keypair, PublicKey, Transaction, SystemProgram, TransactionInstruction, sendAndConfirmTransaction, LAMPORTS_PER_SOL, ComputeBudgetProgram, VersionedTransaction, TransactionMessage } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, NATIVE_MINT, TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, createAssociatedTokenAccountInstruction, createSyncNativeInstruction, getAssociatedTokenAddress, createAssociatedTokenAccountIdempotentInstruction, createCloseAccountInstruction, getAccount, getMint } from "@solana/spl-token";
-import { swapBaseInput, swapBaseOutput } from "./index";
-import { solanaConnection, WSOL_AMOUNT } from "../constants";
+import { swapBaseInput, swapBaseOutput, quoteSwapOutput } from "./index";
+import { solanaConnection, WSOL_AMOUNT, SLIPPAGE_PCT } from "../constants";
 import { BN } from "bn.js";
 
 export interface raydiumCpmmSwap {
@@ -154,6 +154,13 @@ export const raydium_cpmm_buy = async (
         );
     }
 
+    const expectedOut = await quoteSwapOutput(poolAddress, inputMint, swapAmount);
+    if (expectedOut === null) {
+        console.error("❌ Could not quote expected buy output — refusing to swap without a slippage floor.");
+        return false;
+    }
+    const minimumAmountOut = (expectedOut * BigInt(10000 - Math.round(SLIPPAGE_PCT * 100))) / 10000n;
+
     // swapBaseInput internally swaps which side is "sold" vs "received" relative to its own
     // inputToken/outputToken params (see raydium-cpmm/index.ts) — this call mirrors the same
     // convention raydium_cpmm_sell uses, just with sold/received reversed for a buy.
@@ -169,7 +176,8 @@ export const raydium_cpmm_buy = async (
         inputMint, // sold: WSOL
         inputTokenProgramId,
         swapAmount, // WSOL lamports to spend
-        inputTokenAccount // WSOL ATA (debited)
+        inputTokenAccount, // WSOL ATA (debited)
+        minimumAmountOut
     );
 
     instructions.push(ix);
@@ -282,6 +290,15 @@ export const raydium_cpmm_sell = async (
         console.log("Sell Token account not found in output , creating...");
     }
 
+    // outputMint is what's actually sold here (see the reversed swapBaseInput convention noted
+    // in the buy path above) — quote against that side, amount received back is inputMint (WSOL).
+    const expectedOut = await quoteSwapOutput(poolAddress, outputMint, swapAmount);
+    if (expectedOut === null) {
+        console.error("❌ Could not quote expected sell output — refusing to swap without a slippage floor.");
+        return null;
+    }
+    const minimumAmountOut = (expectedOut * BigInt(10000 - Math.round(SLIPPAGE_PCT * 100))) / 10000n;
+
     const ix = await swapBaseInput(
         keypair,
         poolAddress,
@@ -291,7 +308,8 @@ export const raydium_cpmm_sell = async (
         outputMint,
         outputTokenProgramId, // Use the correct output token program ID
         swapAmount,
-        outputTokenAccount // Make sure this is included in swapBaseInput
+        outputTokenAccount, // Make sure this is included in swapBaseInput
+        minimumAmountOut
     );
     instructions.push(ix);
 
